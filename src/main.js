@@ -1,11 +1,168 @@
 import './style.css';
 
+const icon = (name) => {
+  const paths = {
+    filter: '<path d="M4 5h16l-6.5 7.5v5L10.5 19v-6.5L4 5Z"/>',
+    folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h5l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5Z"/><path d="M3.5 9h17"/>',
+    person: '<circle cx="12" cy="8" r="3"/><path d="M5.5 19a6.5 6.5 0 0 1 13 0"/>',
+    trophy: '<path d="M8 4h8v4a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5v2a4 4 0 0 0 4 4M16 6h3v2a4 4 0 0 1-4 4M12 12v5m-4 3h8m-7-3h6"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M7.5 3v4M16.5 3v4M4 9h16"/>',
+  };
+
+  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths[name]}</svg>`;
+};
+
+const chartRows = [
+  { month: '1', width: 18, count: 22 },
+  { month: '2', width: 36, count: 42 },
+  { month: '3', width: 52, count: 63 },
+  { month: '4', width: 68, count: 83 },
+  { month: '5', width: 84, count: 104 },
+  { month: '6', width: 100, count: 126 },
+];
+
+const kpis = [
+  { label: 'Prospects', value: '125', percentage: '100%', progress: 100, icon: 'folder' },
+  { label: 'Leads', value: '25', percentage: '20%', progress: 20, icon: 'person' },
+  { label: 'Customers', value: '10', percentage: '8%', progress: 8, icon: 'trophy' },
+];
+
 document.querySelector('#app').innerHTML = `
-  <main class="welcome">
-    <p class="eyebrow">Project setup</p>
-    <h1>Lead Predictor</h1>
-    <p class="description">
-      A simple starting point for predicting and prioritizing leads.
-    </p>
-  </main>
+  <div class="dashboard">
+    <aside class="sidebar" aria-label="Campaign settings">
+      <a class="brand" href="#" aria-label="Lead Predictor home">
+        <span class="brand-mark">${icon('filter')}</span>
+        <span class="brand-name"><strong>Lead</strong>Predictor</span>
+      </a>
+
+      <form class="settings-panel">
+        <div class="field">
+          <label for="language">Language</label>
+          <select id="language" name="language">
+            <option value="en">🇺🇸 English</option>
+            <option value="bg">🇧🇬 Bulgarian</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="currency">Currency</label>
+          <select id="currency" name="currency">
+            <option value="usd">$ US Dollar</option>
+            <option value="eur">€ Euro</option>
+            <option value="gbp">£ British Pound</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="campaign-start">Campaign Start</label>
+          <div class="input-wrap has-icon">
+            <input id="campaign-start" name="campaign-start" type="date" value="2026-05-08" />
+            ${icon('calendar')}
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="campaign-end">Campaign End</label>
+          <div class="input-wrap has-icon">
+            <input id="campaign-end" name="campaign-end" type="date" value="2026-11-04" />
+            ${icon('calendar')}
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="total-revenue">Total Revenue</label>
+          <div class="input-wrap money-input">
+            <span aria-hidden="true">$</span>
+            <input id="total-revenue" name="total-revenue" type="number" min="0" value="10000" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="average-order-value">Avg. Order Value</label>
+          <div class="input-wrap money-input">
+            <span aria-hidden="true">$</span>
+            <input id="average-order-value" name="average-order-value" type="number" min="0" value="1000" />
+          </div>
+        </div>
+      </form>
+    </aside>
+
+    <main class="main-content">
+      <section class="chart-panel panel" aria-label="Campaign overview">
+        <figure class="chart-placeholder" aria-labelledby="chart-title">
+          <figcaption class="sr-only" id="chart-title">Prospects by campaign month</figcaption>
+          <div class="chart-plot">
+            <div class="month-axis" aria-hidden="true">
+              ${chartRows.map(({ month }) => `<span>${month}</span>`).join('')}
+            </div>
+            <div class="bar-chart" role="img" aria-label="Horizontal bar chart placeholder showing prospects growing over six months">
+              ${chartRows.map(({ width, count }, index) => `
+                <div class="bar-row">
+                  <span class="bar-fill" style="--bar-width: ${width}%; --bar-shade: ${index}" aria-hidden="true"></span>
+                  <span class="bar-count">${count} people</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          <div class="chart-axis" aria-hidden="true">
+            <span>0 <span class="tick-unit">people</span></span>
+            <span>20 <span class="tick-unit">people</span></span>
+            <span>40 <span class="tick-unit">people</span></span>
+            <span>60 <span class="tick-unit">people</span></span>
+            <span>80 <span class="tick-unit">people</span></span>
+            <span>100 <span class="tick-unit">people</span></span>
+            <span>120 <span class="tick-unit">people</span></span>
+          </div>
+          <span class="axis-title" aria-hidden="true">Months</span>
+        </figure>
+
+        <section class="kpi-list" aria-label="Campaign results">
+          ${kpis.map(({ label, value, percentage, progress, icon: iconName }, index) => `
+            <article class="kpi-card kpi-card-${index + 1}">
+              <div class="kpi-heading">
+                <span class="kpi-icon">${icon(iconName)}</span>
+                <h2>${label}</h2>
+                <span class="kpi-percentage">${percentage}</span>
+              </div>
+              <p class="kpi-value">${value}</p>
+              <div
+                class="progress-track"
+                role="progressbar"
+                aria-label="${label} percentage"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="${progress}"
+              >
+                <span style="--progress: ${progress}%"></span>
+              </div>
+            </article>
+          `).join('')}
+        </section>
+      </section>
+
+      <section class="response-panel panel" aria-label="Response rate settings">
+        <div class="range-field">
+          <label for="lead-response">Lead Response Rate</label>
+          <input id="lead-response" name="lead-response" type="range" min="0" max="100" value="40" />
+          <output for="lead-response">40.00%</output>
+        </div>
+        <div class="range-field">
+          <label for="prospect-response">Prospect Response Rate</label>
+          <input id="prospect-response" name="prospect-response" type="range" min="0" max="100" value="20" />
+          <output for="prospect-response">20.00%</output>
+        </div>
+      </section>
+    </main>
+  </div>
 `;
+
+document.querySelectorAll('.range-field input').forEach((slider) => {
+  const output = document.querySelector(`output[for="${slider.id}"]`);
+  const updateOutput = () => {
+    output.value = `${Number(slider.value).toFixed(2)}%`;
+    slider.style.setProperty('--range-progress', `${slider.value}%`);
+  };
+
+  updateOutput();
+  slider.addEventListener('input', updateOutput);
+});
