@@ -10,26 +10,111 @@ import {
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
-export const campaignMonths = Array.from(
-  { length: 6 },
-  (_, index) => `Month ${index + 1}`,
-);
-const monthlyWeights = [1, 2, 3, 4, 5, 6];
-const totalWeight = monthlyWeights.reduce((sum, weight) => sum + weight, 0);
 const numberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+const monthFormatter = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const millisecondsPerDay = 24 * 60 * 60 * 1000;
 
 let chartInstance = null;
 let chartCanvas = null;
 
-// Allocate whole people proportionally with largest remainders. Using the
-// displayed KPI total keeps the six monthly integers equal to that KPI.
-export function distributeMonthlyTotal(total) {
-  if (typeof total !== 'number' || !Number.isFinite(total) || total < 0) {
-    return monthlyWeights.map(() => 0);
+const createUTCDate = (year, month, day) => {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month, day);
+  date.setUTCHours(0, 0, 0, 0);
+  return date;
+};
+
+const parseDateInput = (value) => {
+  const match = typeof value === 'string'
+    ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+    : null;
+
+  if (!match) {
+    return null;
   }
 
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText) - 1;
+  const day = Number(dayText);
+  const date = createUTCDate(year, month, day);
+
+  if (
+    date.getUTCFullYear() !== year
+    || date.getUTCMonth() !== month
+    || date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return date;
+};
+
+// Each period covers the campaign days overlapping one calendar month.
+export function createCampaignPeriods(startValue, endValue) {
+  const startDate = parseDateInput(startValue);
+  const endDate = parseDateInput(endValue);
+
+  if (!startDate || !endDate || endDate < startDate) {
+    return [];
+  }
+
+  const periods = [];
+  let monthStart = createUTCDate(
+    startDate.getUTCFullYear(),
+    startDate.getUTCMonth(),
+    1,
+  );
+
+  while (monthStart <= endDate) {
+    const nextMonth = createUTCDate(
+      monthStart.getUTCFullYear(),
+      monthStart.getUTCMonth() + 1,
+      1,
+    );
+    const monthEnd = new Date(nextMonth.getTime() - millisecondsPerDay);
+    const activeStart = startDate > monthStart ? startDate : monthStart;
+    const activeEnd = endDate < monthEnd ? endDate : monthEnd;
+    const days = Math.floor(
+      (activeEnd.getTime() - activeStart.getTime()) / millisecondsPerDay,
+    ) + 1;
+
+    periods.push({
+      label: monthFormatter.format(monthStart),
+      days,
+    });
+    monthStart = nextMonth;
+  }
+
+  return periods;
+}
+
+// Allocate whole people proportionally with largest remainders. Using the
+// campaign-day weights keeps partial months proportional to their duration.
+export function distributeMonthlyTotal(total, weights) {
+  if (!Array.isArray(weights) || weights.length === 0) {
+    return [];
+  }
+
+  const validWeights = weights.every(
+    (weight) => typeof weight === 'number' && Number.isFinite(weight) && weight > 0,
+  );
+  if (
+    !validWeights
+    || typeof total !== 'number'
+    || !Number.isFinite(total)
+    || total < 0
+  ) {
+    return weights.map(() => 0);
+  }
+
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
   const wholeTotal = Math.ceil(total);
-  const quotas = monthlyWeights.map((weight) => wholeTotal * weight / totalWeight);
+  const quotas = weights.map((weight) => wholeTotal * weight / totalWeight);
   const monthlyValues = quotas.map(Math.floor);
   const remainingPeople = wholeTotal - monthlyValues.reduce((sum, value) => sum + value, 0);
   const remainderOrder = quotas
@@ -47,8 +132,9 @@ export function distributeMonthlyTotal(total) {
   return monthlyValues;
 }
 
-export function createMonthlyFunnelDatasets(totals) {
+export function createMonthlyFunnelDatasets(totals, periods) {
   const safeTotals = totals && typeof totals === 'object' ? totals : {};
+  const weights = periods.map(({ days }) => days);
 
   return [
     { label: 'Prospects', total: safeTotals.prospects, color: '#788596' },
@@ -56,7 +142,7 @@ export function createMonthlyFunnelDatasets(totals) {
     { label: 'Customers', total: safeTotals.customers, color: '#d0d5de' },
   ].map(({ label, total, color }) => ({
     label,
-    data: distributeMonthlyTotal(total),
+    data: distributeMonthlyTotal(total, weights),
     backgroundColor: color,
     borderRadius: 3,
     categoryPercentage: 0.78,
@@ -65,13 +151,13 @@ export function createMonthlyFunnelDatasets(totals) {
 }
 
 // Reuse the chart attached to this canvas; Chart.js allows only one per canvas.
-export function createLeadFunnelChart(canvas, totals) {
+export function createLeadFunnelChart(canvas, totals, periods) {
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new TypeError('A canvas element is required to create the campaign chart.');
   }
 
   if (chartInstance && chartCanvas === canvas) {
-    updateLeadFunnelChart(totals);
+    updateLeadFunnelChart(totals, periods);
     return chartInstance;
   }
 
@@ -88,8 +174,8 @@ export function createLeadFunnelChart(canvas, totals) {
   chartInstance = new Chart(canvas, {
     type: 'bar',
     data: {
-      labels: campaignMonths,
-      datasets: createMonthlyFunnelDatasets(totals),
+      labels: periods.map(({ label }) => label),
+      datasets: createMonthlyFunnelDatasets(totals, periods),
     },
     options: {
       indexAxis: 'y',
@@ -182,12 +268,13 @@ export function createLeadFunnelChart(canvas, totals) {
   return chartInstance;
 }
 
-export function updateLeadFunnelChart(totals) {
+export function updateLeadFunnelChart(totals, periods) {
   if (!chartInstance) {
     throw new Error('Create the campaign chart before updating it.');
   }
 
-  chartInstance.data.datasets = createMonthlyFunnelDatasets(totals);
+  chartInstance.data.labels = periods.map(({ label }) => label);
+  chartInstance.data.datasets = createMonthlyFunnelDatasets(totals, periods);
   chartInstance.update();
   return chartInstance.data.datasets;
 }

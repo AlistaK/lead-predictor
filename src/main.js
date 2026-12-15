@@ -1,7 +1,7 @@
 import './style.css';
 import { calculateLeadFunnel } from './calculator.js';
 import {
-  campaignMonths,
+  createCampaignPeriods,
   createLeadFunnelChart,
   destroyLeadFunnelChart,
   updateLeadFunnelChart,
@@ -94,7 +94,7 @@ document.querySelector('#app').innerHTML = `
               class="campaign-chart"
               id="campaign-chart"
               role="img"
-              aria-label="Horizontal bar chart comparing prospects, leads, and customers for six campaign months"
+              aria-label="Horizontal bar chart comparing prospects, leads, and customers across the selected campaign period"
             >
               Monthly campaign results for prospects, leads, and customers.
             </canvas>
@@ -137,14 +137,6 @@ document.querySelector('#app').innerHTML = `
               </tr>
             </thead>
             <tbody>
-              ${campaignMonths.map((month, monthIndex) => `
-                <tr>
-                  <th scope="row">${month}</th>
-                  <td data-month-value="prospects" data-month-index="${monthIndex}">0</td>
-                  <td data-month-value="leads" data-month-index="${monthIndex}">0</td>
-                  <td data-month-value="customers" data-month-index="${monthIndex}">0</td>
-                </tr>
-              `).join('')}
             </tbody>
           </table>
         </div>
@@ -185,15 +177,20 @@ const formatPercentage = (percentage) => (
   percentage === null ? '—' : `${Number(percentage.toFixed(1))}%`
 );
 
-const updateMonthlyTable = (datasets) => {
-  datasets.forEach((dataset) => {
-    const key = dataset.label.toLowerCase();
-    dataset.data.forEach((value, monthIndex) => {
-      document.querySelector(
-        `[data-month-value="${key}"][data-month-index="${monthIndex}"]`,
-      ).textContent = String(value);
-    });
-  });
+const updateMonthlyTable = (periods, datasets) => {
+  const monthlyValues = Object.fromEntries(
+    datasets.map((dataset) => [dataset.label.toLowerCase(), dataset.data]),
+  );
+  const tableBody = document.querySelector('.monthly-table tbody');
+
+  tableBody.innerHTML = periods.map(({ label }, monthIndex) => `
+    <tr>
+      <th scope="row">${label}</th>
+      <td>${monthlyValues.prospects[monthIndex]}</td>
+      <td>${monthlyValues.leads[monthIndex]}</td>
+      <td>${monthlyValues.customers[monthIndex]}</td>
+    </tr>
+  `).join('');
 };
 
 const updateDashboard = () => {
@@ -203,8 +200,12 @@ const updateDashboard = () => {
     leadResponseRate: document.querySelector('#lead-response').value,
     prospectResponseRate: document.querySelector('#prospect-response').value,
   });
-  const monthlyDatasets = updateLeadFunnelChart(funnel);
-  updateMonthlyTable(monthlyDatasets);
+  const periods = createCampaignPeriods(
+    document.querySelector('#campaign-start').value,
+    document.querySelector('#campaign-end').value,
+  );
+  const monthlyDatasets = updateLeadFunnelChart(funnel, periods);
+  updateMonthlyTable(periods, monthlyDatasets);
 
   const percentages = {
     prospects: funnel.prospects === null ? null : 100,
@@ -241,12 +242,20 @@ createLeadFunnelChart(document.querySelector('#campaign-chart'), {
   prospects: 0,
   leads: 0,
   customers: 0,
-});
+}, createCampaignPeriods(
+  document.querySelector('#campaign-start').value,
+  document.querySelector('#campaign-end').value,
+));
 
 document.querySelectorAll(
   '#total-revenue, #average-order-value, #lead-response, #prospect-response',
 ).forEach((input) => {
   input.addEventListener('input', updateDashboard);
+});
+
+document.querySelectorAll('#campaign-start, #campaign-end').forEach((input) => {
+  input.addEventListener('input', updateDashboard);
+  input.addEventListener('change', updateDashboard);
 });
 
 updateDashboard();
