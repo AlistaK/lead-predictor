@@ -1,4 +1,11 @@
 import './style.css';
+import { calculateLeadFunnel } from './calculator.js';
+import {
+  campaignMonths,
+  createLeadFunnelChart,
+  destroyLeadFunnelChart,
+  updateLeadFunnelChart,
+} from './chart.js';
 
 const icon = (name) => {
   const paths = {
@@ -12,19 +19,10 @@ const icon = (name) => {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths[name]}</svg>`;
 };
 
-const chartRows = [
-  { month: '1', width: 18, count: 22 },
-  { month: '2', width: 36, count: 42 },
-  { month: '3', width: 52, count: 63 },
-  { month: '4', width: 68, count: 83 },
-  { month: '5', width: 84, count: 104 },
-  { month: '6', width: 100, count: 126 },
-];
-
 const kpis = [
-  { label: 'Prospects', value: '125', percentage: '100%', progress: 100, icon: 'folder' },
-  { label: 'Leads', value: '25', percentage: '20%', progress: 20, icon: 'person' },
-  { label: 'Customers', value: '10', percentage: '8%', progress: 8, icon: 'trophy' },
+  { key: 'prospects', label: 'Prospects', value: '125', percentage: '100%', progress: 100, icon: 'folder' },
+  { key: 'leads', label: 'Leads', value: '25', percentage: '20%', progress: 20, icon: 'person' },
+  { key: 'customers', label: 'Customers', value: '10', percentage: '8%', progress: 8, icon: 'trophy' },
 ];
 
 document.querySelector('#app').innerHTML = `
@@ -90,43 +88,31 @@ document.querySelector('#app').innerHTML = `
     <main class="main-content">
       <section class="chart-panel panel" aria-label="Campaign overview">
         <figure class="chart-placeholder" aria-labelledby="chart-title">
-          <figcaption class="sr-only" id="chart-title">Prospects by campaign month</figcaption>
+          <figcaption class="sr-only" id="chart-title">Prospects, leads, and customers by campaign month</figcaption>
           <div class="chart-plot">
-            <div class="month-axis" aria-hidden="true">
-              ${chartRows.map(({ month }) => `<span>${month}</span>`).join('')}
-            </div>
-            <div class="bar-chart" role="img" aria-label="Horizontal bar chart placeholder showing prospects growing over six months">
-              ${chartRows.map(({ width, count }, index) => `
-                <div class="bar-row">
-                  <span class="bar-fill" style="--bar-width: ${width}%; --bar-shade: ${index}" aria-hidden="true"></span>
-                  <span class="bar-count">${count} people</span>
-                </div>
-              `).join('')}
-            </div>
+            <canvas
+              class="campaign-chart"
+              id="campaign-chart"
+              role="img"
+              aria-label="Horizontal bar chart comparing prospects, leads, and customers for six campaign months"
+            >
+              Monthly campaign results for prospects, leads, and customers.
+            </canvas>
           </div>
-          <div class="chart-axis" aria-hidden="true">
-            <span>0 <span class="tick-unit">people</span></span>
-            <span>20 <span class="tick-unit">people</span></span>
-            <span>40 <span class="tick-unit">people</span></span>
-            <span>60 <span class="tick-unit">people</span></span>
-            <span>80 <span class="tick-unit">people</span></span>
-            <span>100 <span class="tick-unit">people</span></span>
-            <span>120 <span class="tick-unit">people</span></span>
-          </div>
-          <span class="axis-title" aria-hidden="true">Months</span>
         </figure>
 
         <section class="kpi-list" aria-label="Campaign results">
-          ${kpis.map(({ label, value, percentage, progress, icon: iconName }, index) => `
+          ${kpis.map(({ key, label, value, percentage, progress, icon: iconName }, index) => `
             <article class="kpi-card kpi-card-${index + 1}">
               <div class="kpi-heading">
                 <span class="kpi-icon">${icon(iconName)}</span>
                 <h2>${label}</h2>
-                <span class="kpi-percentage">${percentage}</span>
+                <span class="kpi-percentage" data-kpi-percentage="${key}">${percentage}</span>
               </div>
-              <p class="kpi-value">${value}</p>
+              <p class="kpi-value" data-kpi-value="${key}">${value}</p>
               <div
                 class="progress-track"
+                data-kpi-progress="${key}"
                 role="progressbar"
                 aria-label="${label} percentage"
                 aria-valuemin="0"
@@ -138,6 +124,30 @@ document.querySelector('#app').innerHTML = `
             </article>
           `).join('')}
         </section>
+
+        <div class="monthly-table-wrap">
+          <table class="monthly-table">
+            <caption>Monthly people by campaign stage</caption>
+            <thead>
+              <tr>
+                <th scope="col">Month</th>
+                <th scope="col">Prospects</th>
+                <th scope="col">Leads</th>
+                <th scope="col">Customers</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${campaignMonths.map((month, monthIndex) => `
+                <tr>
+                  <th scope="row">${month}</th>
+                  <td data-month-value="prospects" data-month-index="${monthIndex}">0</td>
+                  <td data-month-value="leads" data-month-index="${monthIndex}">0</td>
+                  <td data-month-value="customers" data-month-index="${monthIndex}">0</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section class="response-panel panel" aria-label="Response rate settings">
@@ -159,10 +169,88 @@ document.querySelector('#app').innerHTML = `
 document.querySelectorAll('.range-field input').forEach((slider) => {
   const output = document.querySelector(`output[for="${slider.id}"]`);
   const updateOutput = () => {
-    output.value = `${Number(slider.value).toFixed(2)}%`;
+    output.value = `${Number(Number(slider.value).toFixed(1))}%`;
     slider.style.setProperty('--range-progress', `${slider.value}%`);
   };
 
   updateOutput();
   slider.addEventListener('input', updateOutput);
 });
+
+const formatCount = (count) => (
+  count === null ? '—' : String(Math.ceil(count))
+);
+
+const formatPercentage = (percentage) => (
+  percentage === null ? '—' : `${Number(percentage.toFixed(1))}%`
+);
+
+const updateMonthlyTable = (datasets) => {
+  datasets.forEach((dataset) => {
+    const key = dataset.label.toLowerCase();
+    dataset.data.forEach((value, monthIndex) => {
+      document.querySelector(
+        `[data-month-value="${key}"][data-month-index="${monthIndex}"]`,
+      ).textContent = String(value);
+    });
+  });
+};
+
+const updateDashboard = () => {
+  const funnel = calculateLeadFunnel({
+    totalRevenue: document.querySelector('#total-revenue').value,
+    averageOrderValue: document.querySelector('#average-order-value').value,
+    leadResponseRate: document.querySelector('#lead-response').value,
+    prospectResponseRate: document.querySelector('#prospect-response').value,
+  });
+  const monthlyDatasets = updateLeadFunnelChart(funnel);
+  updateMonthlyTable(monthlyDatasets);
+
+  const percentages = {
+    prospects: funnel.prospects === null ? null : 100,
+    leads: funnel.leads === null || funnel.prospects === null
+      ? null
+      : funnel.leads / funnel.prospects * 100,
+    customers: funnel.customers === null || funnel.prospects === null
+      ? null
+      : funnel.customers / funnel.prospects * 100,
+  };
+
+  Object.entries(funnel).forEach(([key, count]) => {
+    document.querySelector(`[data-kpi-value="${key}"]`).textContent = formatCount(count);
+
+    const percentage = percentages[key];
+    document.querySelector(`[data-kpi-percentage="${key}"]`).textContent =
+      formatPercentage(percentage);
+
+    const progress = document.querySelector(`[data-kpi-progress="${key}"]`);
+    const progressValue = percentage === null ? 0 : Math.min(100, Math.max(0, percentage));
+    if (percentage === null) {
+      progress.removeAttribute('aria-valuenow');
+      progress.setAttribute('aria-valuetext', 'Unavailable');
+    } else {
+      progress.setAttribute('aria-valuenow', String(progressValue));
+      progress.removeAttribute('aria-valuetext');
+    }
+
+    progress.style.setProperty('--progress', `${progressValue}%`);
+  });
+};
+
+createLeadFunnelChart(document.querySelector('#campaign-chart'), {
+  prospects: 0,
+  leads: 0,
+  customers: 0,
+});
+
+document.querySelectorAll(
+  '#total-revenue, #average-order-value, #lead-response, #prospect-response',
+).forEach((input) => {
+  input.addEventListener('input', updateDashboard);
+});
+
+updateDashboard();
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(destroyLeadFunnelChart);
+}
