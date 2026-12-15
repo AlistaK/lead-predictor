@@ -36,6 +36,26 @@ The production files are written to `dist/`. To preview that build locally:
 npm run preview
 ```
 
+## Quality checks
+
+Run the automated tests with:
+
+```sh
+npm test
+```
+
+Create a production build with:
+
+```sh
+npm run build
+```
+
+Check changes for whitespace errors before committing with:
+
+```sh
+git diff --check
+```
+
 ## Project structure
 
 - `index.html` is the page entry point.
